@@ -1,13 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import type { DropResult } from '@hello-pangea/dnd';
-import { Trash2, Plus, Clock } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { DragDropContext, DropResult } from '@hello-pangea/dnd';
+import { TaskInput } from './components/TaskInput';
+import { Column } from './components/Column';
 
 // --- Types ---
 
-type ColumnType = 'now' | 'soon' | 'later';
+export type ColumnType = 'now' | 'soon' | 'later';
 
-interface Task {
+export interface Task {
   id: string;
   title: string;
   columnId: ColumnType;
@@ -34,37 +34,57 @@ const formatTime = (timestamp: number) => {
   }).format(timestamp);
 };
 
-// --- App Component ---
-
-export default function App() {
-  const [tasks, setTasks] = useState<Task[]>(() => {
+const getInitialTasks = (): Task[] => {
+  try {
     const saved = localStorage.getItem('wahala-tasks');
-    return saved ? JSON.parse(saved) : [
+    if (!saved) return [
       { id: '1', title: 'Fix NEPA issues', columnId: 'now', createdAt: Date.now() },
       { id: '2', title: 'Client meeting at Lekki', columnId: 'soon', createdAt: Date.now() },
       { id: '3', title: 'Reply to messages', columnId: 'later', createdAt: Date.now() },
     ];
-  });
+    
+    const parsed = JSON.parse(saved);
+    // Simple validation: check if it's an array
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    console.error('Failed to parse tasks from localStorage:', error);
+    return [];
+  }
+};
 
-  const [newTaskTitle, setNewTaskTitle] = useState('');
+// --- App Component ---
+
+export default function App() {
+  const [tasks, setTasks] = useState<Task[]>(getInitialTasks);
 
   useEffect(() => {
     localStorage.setItem('wahala-tasks', JSON.stringify(tasks));
   }, [tasks]);
 
-  const addTask = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTaskTitle.trim()) return;
+  // Performance Fix: Group tasks once per render using useMemo
+  const groupedTasks = useMemo(() => {
+    const groups: Record<string, Task[]> = {
+      now: [],
+      soon: [],
+      later: []
+    };
+    tasks.forEach(task => {
+      if (groups[task.columnId]) {
+        groups[task.columnId].push(task);
+      }
+    });
+    return groups;
+  }, [tasks]);
 
+  const addTask = (title: string) => {
     const newTask: Task = {
-      id: Math.random().toString(36).substring(2, 9),
-      title: newTaskTitle.trim(),
-      columnId: 'now', // Default to Now
+      id: crypto.randomUUID(), // Vulnerability Fix: Strong unique IDs
+      title,
+      columnId: 'now',
       createdAt: Date.now(),
     };
 
     setTasks([newTask, ...tasks]);
-    setNewTaskTitle('');
   };
 
   const deleteTask = (id: string) => {
@@ -90,22 +110,17 @@ export default function App() {
     const [movedTask] = updatedTasks.splice(taskIndex, 1);
     movedTask.columnId = destination.droppableId as ColumnType;
 
-    // Filter tasks belonging to the destination column
     const destinationTasks = updatedTasks.filter(t => t.columnId === destination.droppableId);
     
     let insertionIndex;
     if (destination.index < destinationTasks.length) {
-      // Find the task currently at the destination index in the destination column
       const targetTask = destinationTasks[destination.index];
       insertionIndex = updatedTasks.indexOf(targetTask);
     } else {
-      // Find the last task in the destination column
       if (destinationTasks.length > 0) {
         const lastTask = destinationTasks[destinationTasks.length - 1];
         insertionIndex = updatedTasks.indexOf(lastTask) + 1;
       } else {
-        // Destination column is empty, just push or keep at current index (which is now taskIndex)
-        // Actually, if it's empty, we can just put it at the end or beginning.
         insertionIndex = updatedTasks.length; 
       }
     }
@@ -121,80 +136,20 @@ export default function App() {
         <p className="subtitle">Sort the chaos, win the day.</p>
       </header>
 
-      <form className="add-task-form" onSubmit={addTask}>
-        <input
-          type="text"
-          className="add-task-input"
-          placeholder="What needs to be sorted?"
-          value={newTaskTitle}
-          onChange={(e) => setNewTaskTitle(e.target.value)}
-        />
-        <button type="submit" className="add-task-btn" disabled={!newTaskTitle.trim()}>
-          <Plus size={20} />
-          <span>Add Task</span>
-        </button>
-      </form>
+      {/* Performance Fix: Isolated input component */}
+      <TaskInput onAddTask={addTask} />
 
       <DragDropContext onDragEnd={onDragEnd}>
         <div className="board">
           {COLUMNS.map((column) => (
-            <div key={column.id} className="column-wrapper">
-              <div className="column-header">
-                <h2 className="column-title">{column.title}</h2>
-                <span className="task-count">
-                  {tasks.filter(t => t.columnId === column.id).length}
-                </span>
-              </div>
-              
-              <Droppable droppableId={column.id}>
-                {(provided) => (
-                  <div
-                    {...provided.droppableProps}
-                    ref={provided.innerRef}
-                    className="column"
-                  >
-                    <div className="task-list">
-                      {tasks
-                        .filter(t => t.columnId === column.id)
-                        .map((task, index) => (
-                          <Draggable key={task.id} draggableId={task.id} index={index}>
-                            {(provided, snapshot) => (
-                              <div
-                                ref={provided.innerRef}
-                                {...provided.draggableProps}
-                                {...provided.dragHandleProps}
-                                className={`task-card ${snapshot.isDragging ? 'is-dragging' : ''}`}
-                              >
-                                <div className="task-card-header">
-                                  <span className="task-title">{task.title}</span>
-                                  <button 
-                                    className="delete-btn"
-                                    onClick={() => deleteTask(task.id)}
-                                    title="Delete task"
-                                  >
-                                    <Trash2 size={16} />
-                                  </button>
-                                </div>
-                                
-                                <div className="task-footer">
-                                  <span className={`task-tag tag-${task.columnId}`}>
-                                    {task.columnId}
-                                  </span>
-                                  <div className="task-time">
-                                    <Clock size={12} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
-                                    <span>{formatTime(task.createdAt)}</span>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                          </Draggable>
-                        ))}
-                    </div>
-                    {provided.placeholder}
-                  </div>
-                )}
-              </Droppable>
-            </div>
+            <Column 
+              key={column.id}
+              id={column.id}
+              title={column.title}
+              tasks={groupedTasks[column.id]}
+              onDeleteTask={deleteTask}
+              formatTime={formatTime}
+            />
           ))}
         </div>
       </DragDropContext>
