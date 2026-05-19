@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { DragDropContext, DropResult } from '@hello-pangea/dnd';
+import { useState, useEffect, useMemo } from 'react';
+import { DragDropContext, type DropResult } from '@hello-pangea/dnd';
 import { TaskInput } from './components/TaskInput';
 import { Column } from './components/Column';
 

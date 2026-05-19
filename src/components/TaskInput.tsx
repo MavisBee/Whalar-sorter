@@ -10,8 +10,7 @@ export const TaskInput: React.FC<TaskInputProps> = ({ onAddTask }) => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
-    onAddTask(title.trim());
+    onAddTask(title);
     setTitle('');
   };
 
@@ -24,7 +23,7 @@ export const TaskInput: React.FC<TaskInputProps> = ({ onAddTask }) => {
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
-      <button type="submit" className="add-task-btn" disabled={!title.trim()}>
+      <button type="submit" className="add-task-btn">
         <Plus size={20} />
         <span>Add Task</span>
       </button>
